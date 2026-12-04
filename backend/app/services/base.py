@@ -16,6 +16,10 @@ class BaseModuleService:
     NEGATIVE_ACTIONS: list[str] = []
     ACTION_HOLD = None
 
+    # 业务身份字段：列表过滤时按精确值核对（如废液交接单号 W19），
+    # 避免 W19 模糊命中 W190；其余字段仍按包含匹配检索。
+    IDENTITY_FIELDS = ("登记号",)
+
     def list_entries(
         self,
         *,
@@ -28,10 +32,16 @@ class BaseModuleService:
         rows = list(store.rows(self.MODULE))
         for field, expected in (filters or {}).items():
             if field in self.LIST_FIELDS:
-                rows = [
-                    row for row in rows
-                    if expected.casefold() in str(row.get(field, "")).casefold()
-                ]
+                if field in self.IDENTITY_FIELDS:
+                    rows = [
+                        row for row in rows
+                        if str(row.get(field, "")).strip() == expected.strip()
+                    ]
+                else:
+                    rows = [
+                        row for row in rows
+                        if expected.casefold() in str(row.get(field, "")).casefold()
+                    ]
         if keyword and self.LIST_FIELDS:
             field = self.LIST_FIELDS[0]
             rows = [row for row in rows if keyword.casefold() in str(row.get(field, "")).casefold()]
@@ -65,11 +75,25 @@ class BaseModuleService:
         self.after_create(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        remark: str | None = None,
+        result: str | None = None,
+        values: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+            return self._run_action(entry_id, action, remark, result, values or {})
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def _run_action(
+        self,
+        entry_id: int,
+        action: str,
+        remark: str | None = None,
+        result: str | None = None,
+        values: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
@@ -87,7 +111,7 @@ class BaseModuleService:
         entry["status"] = target
         entry["pending"] = target not in ("已确认", self.STATUS_ORDER[-1])
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
-        self.after_action(entry, action)
+        self.after_action(entry, action, remark=remark, result=result, values=values or {})
         return entry, f"{self.ENTITY}已{action}"
 
     def domain_snapshot(self) -> dict[str, Any]:
@@ -110,5 +134,5 @@ class BaseModuleService:
     def after_create(self, entry):
         pass
 
-    def after_action(self, entry, action):
+    def after_action(self, entry, action, remark=None, result=None, values=None):
         pass

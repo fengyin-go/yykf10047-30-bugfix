@@ -60,6 +60,15 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="meta.key === 'deviation'"
+              class="link result-link"
+              type="button"
+              :data-testid="`result-${row.id}`"
+              @click="openResultModal(row)"
+            >
+              登记处置结果
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -75,8 +84,9 @@
         <h3>登记{{ meta.entity }}</h3>
         <label v-for="field in meta.fields" :key="field" class="create-field">
           <span>{{ field }}</span>
-          <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, 3).includes(field)" />
+          <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="isRequired(field)" />
         </label>
+        <p v-if="errorMessage" class="error-text modal-error" role="alert" data-testid="create-error">{{ errorMessage }}</p>
         <div class="page-actions">
           <button class="btn" type="button" @click="showCreate = false">取消</button>
           <button class="btn primary" data-testid="submit-create" type="submit" :disabled="creating">
@@ -86,9 +96,36 @@
       </form>
     </div>
 
+    <div v-if="showResult" class="modal-backdrop" data-testid="result-modal">
+      <form class="modal" @submit.prevent="submitResult">
+        <h3>登记偏差处置结果</h3>
+        <p class="modal-hint">
+          偏差 {{ resultTarget?.['登记号'] ? `登记号 ${resultTarget['登记号']}` : `#${resultTarget?.id}` }}
+          确认后，实际处置结果将按登记号回写废液交接清单，同类型其他交接单不受影响。
+        </p>
+        <label class="create-field">
+          <span>处置结果</span>
+          <textarea
+            v-model="resultText"
+            data-testid="result-input"
+            rows="4"
+            required
+            placeholder="核对到的实际处置结果：处置方式、数量、回执编号等"
+          ></textarea>
+        </label>
+        <p v-if="errorMessage" class="error-text modal-error" role="alert" data-testid="result-error">{{ errorMessage }}</p>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="closeResultModal">取消</button>
+          <button class="btn primary" data-testid="submit-result" type="submit" :disabled="submittingResult">
+            {{ submittingResult ? '提交中…' : '确认偏差并回写' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
-      <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
+      <span v-if="errorMessage" class="error-text" role="alert" data-testid="action-error">{{ errorMessage }}</span>
     </footer>
   </section>
 </template>
@@ -112,9 +149,48 @@ const total = ref(0)
 const errorMessage = ref('')
 const filters = ref<Record<string, string>>({})
 const filterFields = meta.fields.slice(0, 3)
+const requiredFields = meta.requiredFields ?? meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const showResult = ref(false)
+const submittingResult = ref(false)
+const resultTarget = ref<EntryRow | null>(null)
+const resultText = ref('')
+
+function isRequired(field: string): boolean {
+  return requiredFields.includes(field)
+}
+
+function openResultModal(row: EntryRow) {
+  resultTarget.value = row
+  resultText.value = String(row['处置结果'] ?? '')
+  errorMessage.value = ''
+  showResult.value = true
+}
+
+function closeResultModal() {
+  showResult.value = false
+  resultTarget.value = null
+  resultText.value = ''
+}
+
+async function submitResult() {
+  const target = resultTarget.value
+  if (!target) return
+  submittingResult.value = true
+  errorMessage.value = ''
+  try {
+    const result = await applyAction(meta.key, Number(target.id), '偏差确认', resultText.value.trim())
+    if (!result.ok) throw new Error(result.message)
+    closeResultModal()
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '处置结果回填失败'
+  } finally {
+    submittingResult.value = false
+  }
+}
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },

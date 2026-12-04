@@ -38,10 +38,15 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  remark?: string,
 ): Promise<ActionResult> {
+  const body: Record<string, unknown> = { action }
+  if (remark !== undefined) {
+    body.remark = remark
+  }
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(body),
   })
   return await response.json()
 }

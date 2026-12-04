@@ -251,3 +251,9 @@ h2 {
     max-height: 90dvh;
   }
 }
+
+/* 偏差处置结果回填弹窗 */
+.modal-hint { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 0 0 12px; }
+.modal-error { margin: 0 0 10px; font-size: 13px; }
+.create-field textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: inherit; resize: vertical; }
+.result-link { margin-left: 4px; white-space: nowrap; }

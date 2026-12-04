@@ -5,7 +5,7 @@ from app.services.base import BaseModuleService
 
 
 class ConclusionService(BaseModuleService):
-    def after_action(self, entry, action):
+    def after_action(self, entry, action, remark=None, result=None, values=None):
         if action == "结论审核" and entry.get("status") == "已确认":
             from app.store import store
             pref = entry.get("关联方案", "")

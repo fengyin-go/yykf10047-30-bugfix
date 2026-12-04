@@ -29,3 +29,6 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 处置结果等结构化动作内容（偏差确认时可携带实际处置结果回写废液清单）。
+    result: str | None = None
+    values: dict[str, Any] | None = None
